@@ -1,0 +1,59 @@
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on http://127.0.0.1:8000
+Press CTRL+C to quit
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 114-356-176
+127.0.0.1 - - [18/May/2026 13:11:51] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:11:51] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:11:51] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:12:20] "GET / HTTP/1.1" 304 -
+127.0.0.1 - - [18/May/2026 13:13:43] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:14:25] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:14:44] "POST /api/chat HTTP/1.1" 200 -
+ * Detected change in 'C:\\Users\\A\\Desktop\\새 폴더 (3)\\산출물 에스트레픽 팀 프로젝트 1\\챗봇\\app.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 114-356-176
+127.0.0.1 - - [18/May/2026 13:15:36] "GET / HTTP/1.1" 304 -
+127.0.0.1 - - [18/May/2026 13:15:49] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:16:09] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:16:27] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:16:38] "POST /api/chat HTTP/1.1" 200 -
+ * Detected change in 'C:\\Users\\A\\Desktop\\새 폴더 (3)\\산출물 에스트레픽 팀 프로젝트 1\\챗봇\\app.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 114-356-176
+ * Detected change in 'C:\\Users\\A\\Desktop\\새 폴더 (3)\\산출물 에스트레픽 팀 프로젝트 1\\챗봇\\app.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 114-356-176
+127.0.0.1 - - [18/May/2026 13:23:08] "GET / HTTP/1.1" 304 -
+127.0.0.1 - - [18/May/2026 13:23:46] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:23:54] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:24:02] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 13:24:31] "POST /api/chat HTTP/1.1" 200 -
+ * Detected change in 'C:\\Users\\A\\Desktop\\새 폴더 (3)\\산출물 에스트레픽 팀 프로젝트 1\\챗봇\\import_real_backend_test_data.py', reloading
+ * Restarting with stat
+ * Debugger is active!
+ * Debugger PIN: 114-356-176
+127.0.0.1 - - [18/May/2026 13:54:29] "GET / HTTP/1.1" 304 -
+127.0.0.1 - - [18/May/2026 14:03:09] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 14:03:10] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 14:03:10] "GET /api/chat HTTP/1.1" 404 -
+127.0.0.1 - - [18/May/2026 14:18:56] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 14:18:57] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 14:18:57] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 14:18:58] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 14:19:08] "GET / HTTP/1.1" 304 -
+127.0.0.1 - - [18/May/2026 14:19:15] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 14:19:15] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 14:19:15] "GET /api/chat HTTP/1.1" 404 -
+127.0.0.1 - - [18/May/2026 14:31:07] "GET / HTTP/1.1" 304 -
+127.0.0.1 - - [18/May/2026 16:06:10] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 16:07:22] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 16:19:01] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 16:19:14] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 16:19:35] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 16:19:46] "POST /api/chat HTTP/1.1" 200 -
+127.0.0.1 - - [18/May/2026 16:19:57] "POST /api/chat HTTP/1.1" 200 -

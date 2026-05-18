@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HiFive 챗봇 테스트</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif;
+      background: #f4f7fb;
+      color: #1f2937;
+      min-height: 200vh;
+    }
+
+    header {
+      height: 72px;
+      background: #0f172a;
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 48px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    header h1 {
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    nav {
+      display: flex;
+      gap: 28px;
+      font-size: 15px;
+      color: #cbd5e1;
+    }
+
+    .hero {
+      padding: 90px 48px;
+      background: linear-gradient(135deg, #0f172a, #1e3a8a);
+      color: white;
+    }
+
+    .hero h2 {
+      font-size: 42px;
+      margin-bottom: 18px;
+    }
+
+    .hero p {
+      font-size: 18px;
+      color: #dbeafe;
+      max-width: 760px;
+      line-height: 1.7;
+    }
+
+    .section {
+      padding: 64px 48px;
+    }
+
+    .section h3 {
+      font-size: 28px;
+      margin-bottom: 24px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .card {
+      background: white;
+      border-radius: 18px;
+      padding: 28px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+      border: 1px solid #e5e7eb;
+    }
+
+    .card strong {
+      display: block;
+      font-size: 18px;
+      margin-bottom: 12px;
+      color: #111827;
+    }
+
+    .card p {
+      font-size: 15px;
+      line-height: 1.6;
+      color: #4b5563;
+    }
+
+    /* 챗봇 전체 영역 */
+    .chatbot-wrap {
+      position: fixed;
+      right: 28px;
+      bottom: 28px;
+      z-index: 999;
+    }
+
+    /* 원형 챗봇 버튼 */
+    .chatbot-button {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      background: linear-gradient(135deg, #2563eb, #00b2b7);
+      color: white;
+      box-shadow: 0 16px 35px rgba(37, 99, 235, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .chatbot-button:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 20px 45px rgba(37, 99, 235, 0.45);
+    }
+
+    .chatbot-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      width: 18px;
+      height: 18px;
+      background: #ef4444;
+      border-radius: 50%;
+      border: 3px solid white;
+    }
+
+    /* 미니 채팅창 */
+    .chat-window {
+      position: absolute;
+      right: 0;
+      bottom: 82px;
+      width: 360px;
+      height: 520px;
+      background: white;
+      border-radius: 22px;
+      box-shadow: 0 25px 70px rgba(15, 23, 42, 0.25);
+      border: 1px solid #e5e7eb;
+      overflow: hidden;
+      display: none;
+      flex-direction: column;
+    }
+
+    .chat-window.active {
+      display: flex;
+    }
+
+    .chat-header {
+      height: 72px;
+      background: linear-gradient(135deg, #0f172a, #1e40af);
+      color: white;
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .chat-title {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .chat-title strong {
+      font-size: 16px;
+    }
+
+    .chat-title span {
+      font-size: 12px;
+      color: #bfdbfe;
+    }
+
+    .chat-close {
+      border: none;
+      background: rgba(255, 255, 255, 0.14);
+      color: white;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 18px;
+    }
+
+    .chat-body {
+      flex: 1;
+      padding: 18px;
+      overflow-y: auto;
+      background: #f8fafc;
+    }
+
+    .message {
+      display: flex;
+      margin-bottom: 12px;
+    }
+
+    .message.bot {
+      justify-content: flex-start;
+    }
+
+    .message.user {
+      justify-content: flex-end;
+    }
+
+    .bubble {
+      max-width: 78%;
+      padding: 12px 14px;
+      border-radius: 16px;
+      font-size: 14px;
+      line-height: 1.55;
+      white-space: pre-line;
+    }
+
+    .bot .bubble {
+      background: white;
+      color: #1f2937;
+      border: 1px solid #e5e7eb;
+      border-bottom-left-radius: 4px;
+    }
+
+    .user .bubble {
+      background: #2563eb;
+      color: white;
+      border-bottom-right-radius: 4px;
+    }
+
+    .quick-area {
+      padding: 12px 14px;
+      background: white;
+      border-top: 1px solid #e5e7eb;
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .quick-btn {
+      border: 1px solid #dbeafe;
+      background: #eff6ff;
+      color: #1d4ed8;
+      padding: 8px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .chat-input-area {
+      padding: 14px;
+      display: flex;
+      gap: 8px;
+      background: white;
+      border-top: 1px solid #e5e7eb;
+    }
+
+    .chat-input-area input {
+      flex: 1;
+      border: 1px solid #d1d5db;
+      border-radius: 999px;
+      padding: 12px 14px;
+      outline: none;
+      font-size: 14px;
+    }
+
+    .chat-input-area input:focus {
+      border-color: #2563eb;
+    }
+
+    .send-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: none;
+      background: #2563eb;
+      color: white;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    .typing {
+      font-size: 13px;
+      color: #64748b;
+      padding-left: 4px;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    .typing.active {
+      display: block;
+    }
+
+    @media (max-width: 520px) {
+      header {
+        padding: 0 20px;
+      }
+
+      nav {
+        display: none;
+      }
+
+      .hero,
+      .section {
+        padding-left: 22px;
+        padding-right: 22px;
+      }
+
+      .cards {
+        grid-template-columns: 1fr;
+      }
+
+      .chatbot-wrap {
+        right: 18px;
+        bottom: 18px;
+      }
+
+      .chat-window {
+        width: calc(100vw - 36px);
+        height: 520px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>HiFive</h1>
+    <nav>
+      <span>회사소개</span>
+      <span>솔루션</span>
+      <span>기술스택</span>
+      <span>도입안내</span>
+      <span>문의하기</span>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h2>스마트톨링 전환형 차세대 하이패스 고도화 시스템</h2>
+    <p>
+      정산 보류, GPS 이탈, 카메라 수신 지연, 장비 상태, 통신 현황을
+      회원사가 빠르게 확인할 수 있도록 지원하는 AI 기반 업무 챗봇 테스트 화면입니다.
+    </p>
+  </section>
+
+  <section class="section">
+    <h3>주요 기능</h3>
+    <div class="cards">
+      <div class="card">
+        <strong>정산 현황 조회</strong>
+        <p>오늘 정산 보류 건수, 주요 보류 원인, 차선별 영향 정보를 확인합니다.</p>
+      </div>
+
+      <div class="card">
+        <strong>GPS / 카메라 이슈 확인</strong>
+        <p>GPS 영역 이탈, 카메라 수신 지연, 검수 증가 여부를 함께 확인합니다.</p>
+      </div>
+
+      <div class="card">
+        <strong>장비 / 통신 상태 확인</strong>
+        <p>Jetson 장비 상태, FPS, Ingress 서버 수신 상태를 확인합니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h3>테스트 안내</h3>
+    <div class="card">
+      <p>
+        우측 하단 챗봇 버튼을 클릭한 뒤 질문을 입력하세요.
+        현재 화면은 Gemma4:e4b 기반 RAG 서버와 실제로 연동됩니다.
+      </p>
+    </div>
+  </section>
+
+  <!-- 챗봇 -->
+  <div class="chatbot-wrap">
+    <div class="chat-window" id="chatWindow">
+      <div class="chat-header">
+        <div class="chat-title">
+          <strong>HiFive 업무 챗봇</strong>
+          <span>정산 · GPS · 카메라 · 장비 · 통신 조회</span>
+        </div>
+        <button class="chat-close" id="chatClose">×</button>
+      </div>
+
+      <div class="chat-body" id="chatBody">
+        <div class="message bot">
+          <div class="bubble">
+            안녕하세요. HiFive 업무 챗봇입니다.
+            정산 현황, GPS 이탈, 카메라 지연, 장비 상태를 질문해 주세요.
+            현재 모델: Gemma4:e4b
+          </div>
+        </div>
+
+        <div class="typing" id="typing">답변 생성 중...</div>
+      </div>
+
+      <div class="quick-area">
+        <button class="quick-btn" data-question="오늘 정산 현황 알려줘">오늘 정산</button>
+        <button class="quick-btn" data-question="GPS 기반 2차선 정산현황 알려줘">GPS 2차선</button>
+        <button class="quick-btn" data-question="카메라 지연 이후 어떻게 확인해야 해?">카메라 지연</button>
+        <button class="quick-btn" data-question="서울 톨링 A 장비 상태 알려줘">장비 상태</button>
+      </div>
+
+      <div class="chat-input-area">
+        <input id="chatInput" type="text" placeholder="질문을 입력하세요" />
+        <button class="send-btn" id="sendBtn">➤</button>
+      </div>
+    </div>
+
+    <button class="chatbot-button" id="chatbotButton">
+      💬
+      <span class="chatbot-badge"></span>
+    </button>
+  </div>
+
+  <script>
+    const chatbotButton = document.getElementById("chatbotButton");
+    const chatWindow = document.getElementById("chatWindow");
+    const chatClose = document.getElementById("chatClose");
+    const chatBody = document.getElementById("chatBody");
+    const chatInput = document.getElementById("chatInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const typing = document.getElementById("typing");
+    const quickButtons = document.querySelectorAll(".quick-btn");
+
+    /*
+      실제 백엔드 API가 생기면 아래 값을 false로 바꾸고,
+      CHAT_API_URL을 서버 주소에 맞게 수정하면 됩니다.
+
+      예시 응답 형식:
+      {
+        "answer": "서울 톨링 A의 오늘 정산 보류는 18건입니다."
+      }
+    */
+    const DEMO_MODE = false;
+    const CHAT_API_URL = "/api/chat";
+
+    chatbotButton.addEventListener("click", () => {
+      chatWindow.classList.toggle("active");
+      chatInput.focus();
+    });
+
+    chatClose.addEventListener("click", () => {
+      chatWindow.classList.remove("active");
+    });
+
+    sendBtn.addEventListener("click", sendMessage);
+
+    chatInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        sendMessage();
+      }
+    });
+
+    quickButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        chatInput.value = button.dataset.question;
+        sendMessage();
+      });
+    });
+
+    function addMessage(role, text) {
+      const message = document.createElement("div");
+      message.className = `message ${role}`;
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      bubble.textContent = text;
+
+      message.appendChild(bubble);
+      chatBody.insertBefore(message, typing);
+
+      chatBody.scrollTop = chatBody.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const question = chatInput.value.trim();
+
+      if (!question) {
+        return;
+      }
+
+      addMessage("user", question);
+      chatInput.value = "";
+
+      typing.classList.add("active");
+      chatBody.scrollTop = chatBody.scrollHeight;
+
+      try {
+        const answer = DEMO_MODE
+          ? await getDemoAnswer(question)
+          : await requestChatbotAnswer(question);
+
+        typing.classList.remove("active");
+        addMessage("bot", answer);
+      } catch (error) {
+        typing.classList.remove("active");
+        addMessage("bot", "서버 연결 중 오류가 발생했습니다. app.py 실행 여부와 Ollama/Gemma4:e4b 모델 상태를 확인해 주세요.");
+        console.error(error);
+      }
+    }
+
+    async function requestChatbotAnswer(question) {
+      const response = await fetch(CHAT_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ question })
+      });
+
+      if (!response.ok) {
+        throw new Error("API 요청 실패");
+      }
+
+      const data = await response.json();
+      console.log("chatbot response:", data);
+      return data.answer || "답변을 생성하지 못했습니다.";
+    }
+
+    function getDemoAnswer(question) {
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          resolve(makeDemoAnswer(question));
+        }, 700);
+      });
+    }
+
+    function makeDemoAnswer(question) {
+      const q = question.replace(/\s/g, "").toLowerCase();
+
+      if (q.includes("정산") && q.includes("오늘")) {
+        return "서울 톨링 A의 오늘 정산 보류는 18건입니다. 주요 보류 원인은 GPS 영역 이탈과 데이터 반영 지연이며, 보류 금액 영향이 큰 건은 2차선에서 주로 발생했습니다.";
+      }
+
+      if (q.includes("gps") && q.includes("2차선")) {
+        return "현재 연결된 데이터에서는 2차선 GPS 기준의 상세 정산 건수는 확인할 수 없습니다. 다만 서울 톨링 A의 오늘 정산 보류는 18건이며, 주요 보류 원인은 GPS 영역 이탈과 데이터 반영 지연입니다.";
+      }
+
+      if (q.includes("카메라")) {
+        return "카메라 수신 지연 발생 시에는 지연 전후의 검수 건수 변화와 차량 판독 확인 대상 증가 여부를 확인해야 합니다. 또한 수신 지연, 촬영 상태, 통신 상태를 함께 점검하는 것이 필요합니다.";
+      }
+
+      if (q.includes("장비") || q.includes("fps")) {
+        return "서울 톨링 A 1번 레일 장비는 JETSON-27이며 현재 Alive 상태입니다. Active Path는 LAN이고 최근 FPS는 29.8입니다.";
+      }
+
+      if (q.includes("어디차선") || q.includes("차선으로가야") || q.includes("정산이빨라")) {
+        return "차선 선택이나 운영 판단을 직접 추천하지는 않습니다. 대신 차선별 정산 보류 현황, GPS 이탈 현황, 카메라 지연 현황을 조회해 비교할 수 있습니다.";
+      }
+
+      if (q.includes("날씨") || q.includes("점심")) {
+        return "이 챗봇은 회원사의 정산, 보류, 검수, GPS, 카메라, 장비, 통신 현황 확인을 지원합니다. 해당 업무와 관련된 질문으로 다시 입력해주세요.";
+      }
+
+      return "확인할 업무 목적이 필요합니다. 정산 보류, GPS 이탈, 카메라 지연, 장비 상태 중 어떤 항목을 확인할까요?";
+    }
+  </script>
+</body>
+</html>

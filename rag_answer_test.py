@@ -18,8 +18,9 @@ CHAT_MODEL = os.getenv("CHAT_MODEL", "gemma4:e4b")
 BLOCKED_MESSAGE = "개인정보 또는 권한이 필요한 정보는 제공할 수 없습니다."
 
 OUT_OF_SCOPE_MESSAGE = (
-    "이 챗봇은 회원사의 정산, 보류, 검수, GPS, 카메라, 장비, "
-    "통신 현황 확인을 지원합니다. 해당 업무와 관련된 질문으로 다시 입력해주세요."
+    "이 챗봇은 통행, 이벤트 수신, 정산, 검수, GPS, CCTV/카메라, "
+    "장비, 통신, 차선/지점 현황 확인을 지원합니다. "
+    "해당 업무와 관련된 질문으로 다시 입력해주세요."
 )
 
 DEV_STRUCTURE_MESSAGE = (
@@ -29,17 +30,22 @@ DEV_STRUCTURE_MESSAGE = (
 
 UNSUPPORTED_ACTION_MESSAGE = (
     "차선 선택이나 운영 판단을 직접 추천하지는 않습니다. "
-    "대신 차선별 정산 보류 현황, GPS 이탈 현황, 카메라 지연 현황을 조회해 비교할 수 있습니다."
+    "대신 오늘 통행, 차선별 GPS 이상, 정산 대기/보류, 검수 대기, "
+    "카메라/CCTV, 장비/통신 상태를 비교해 판단에 필요한 현황을 보여드릴 수 있습니다."
 )
 
 MISSING_INTENT_MESSAGE = (
-    "확인할 업무 목적이 필요합니다. "
-    "정산 보류, GPS 이탈, 카메라 지연, 장비 상태 중 어떤 항목을 확인할까요?"
+    "어떤 항목을 확인할지 조금만 더 구체적으로 말씀해 주세요. "
+    "예를 들면 오늘 통행 수, 이벤트 수신, GPS 수신 상태, GPS 이탈, "
+    "정산 대기/보류/금액, 검수 대기, CCTV/카메라, 통신 상태, 장비 상태, "
+    "차선별/지점별 현황처럼 물어볼 수 있습니다."
 )
 
 PARTIAL_SUPPORTED_MESSAGE = (
     "요청하신 내용 중 일부는 현재 지원 범위에서 직접 확인할 수 없습니다. "
-    "다만 지원 가능한 기준으로 다시 선택해 확인할 수 있습니다."
+    "대신 오늘 통행, 이벤트 수신, GPS 수신/이탈, 정산 대기/보류/금액, "
+    "검수 대기, CCTV/카메라, 통신/장비 상태, 차선별/지점별 현황 중에서 "
+    "확인할 항목을 말씀해 주세요."
 )
 
 
@@ -473,8 +479,9 @@ def make_router_status_answer(question: str, route_detail: dict) -> str:
     if status == "missing_intent":
         if "gps" in q or "gps기반" in q:
             return (
-                "GPS 기준으로 어떤 정보를 확인할까요? "
-                "GPS 이탈 대응 방법인지, GPS 원인 정산 보류 현황인지 선택해 주세요."
+                "GPS에서 어떤 항목을 볼지 말씀해 주세요. "
+                "GPS 수신 상태, 전체 수신 건수, 정상/NO_FIX/낮은 정확도, "
+                "구역 밖 GPS, 차선별 GPS 이상, 정산 보류와의 연결 여부처럼 물어볼 수 있습니다."
             )
 
         if "문제" in q:
@@ -485,8 +492,9 @@ def make_router_status_answer(question: str, route_detail: dict) -> str:
         if lane_match:
             lane_no = lane_match.group(1)
             return (
-                f"{lane_no}차선 기준으로 어떤 정보를 확인할까요? "
-                "정산 보류 현황, GPS 이탈, 카메라 지연, 장비 상태 중에서 선택해 주세요."
+                f"{lane_no}차선 기준으로 어떤 항목을 볼지 말씀해 주세요. "
+                "통행 수, GPS 수신/이탈, 정산 대기/보류, 검수 대기, "
+                "카메라/CCTV, 장비/통신 상태를 확인할 수 있습니다."
             )
 
         return MISSING_INTENT_MESSAGE
@@ -505,8 +513,9 @@ def make_router_status_answer(question: str, route_detail: dict) -> str:
         if only_lane_lookup:
             lane_no = lane_match.group(1)
             return (
-                f"{lane_no}차선 기준으로 어떤 정보를 확인할까요? "
-                "정산 보류 현황, GPS 이탈, 카메라 지연, 장비 상태 중에서 선택해 주세요."
+                f"{lane_no}차선 기준으로 어떤 항목을 볼지 말씀해 주세요. "
+                "통행 수, GPS 수신/이탈, 정산 대기/보류, 검수 대기, "
+                "카메라/CCTV, 장비/통신 상태를 확인할 수 있습니다."
             )
 
         return UNSUPPORTED_ACTION_MESSAGE

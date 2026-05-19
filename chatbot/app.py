@@ -286,7 +286,6 @@ def parse_date_range(question: str) -> dict | None:
     explicit_patterns = [
         r"(20\d{2}|19\d{2})[-./](\d{1,2})[-./](\d{1,2})",
         r"(20\d{2}|19\d{2})년(\d{1,2})월(\d{1,2})일",
-        r"(\d{1,2})[-./](\d{1,2})일?",
         r"(\d{1,2})월(\d{1,2})일",
     ]
 
@@ -966,7 +965,7 @@ DASHBOARD_METRIC_DEFS = {
             "이벤트들어온", "이벤트들어", "수신된이벤트", "수신건",
             "수신건수", "오늘이벤트수신", "오늘수신이벤트"
         ],
-        "test_condition": "",
+        "test_condition": "event_status = 'RECEIVED'",
     },
     "today_traffic": {
         "label": "오늘 통행",
@@ -1057,7 +1056,7 @@ DASHBOARD_METRIC_DEFS = {
         "kind": "count",
         "state_keys": ["alert_count", "alertCount", "fieldAlertCount"],
         "keywords": ["현장알림", "알림", "이슈", "장애알림"],
-        "test_condition": "is_anomaly = 1",
+        "test_condition": None,
     },
     "communication_delay": {
         "label": "통신 지연",
@@ -1428,13 +1427,7 @@ def is_internal_api_source_question(q: str) -> bool:
 
 
 def detect_dashboard_intent(q: str) -> str:
-    compare_words = ["대비", "비교", "늘었", "줄었", "증가", "감소", "차이", "보다"]
-    compare_period_words = ["전일", "어제", "지난주", "전주", "지난달", "전월", "작년", "전년"]
-
-    if has_any(q, compare_words) or (
-        has_any(q, compare_period_words)
-        and has_any(q, ["많", "적", "높", "낮"])
-    ):
+    if has_any(q, ["전일", "어제", "지난주", "전주", "지난달", "전월", "대비", "비교", "늘었", "줄었", "증가", "감소", "차이"]):
         return "compare"
 
     if has_any(q, ["왜", "이유", "원인", "사유"]):
@@ -1725,10 +1718,6 @@ def build_hifive_test_metric_conditions(metric_key: str, q: str) -> tuple[list[s
         else:
             return None
 
-    elif metric_key == "event_received":
-        # 수신 이벤트는 hifive_test_events에 적재된 통행 이벤트 전체 건수로 본다.
-        pass
-
     elif metric_key == "gps_out":
         if "anomaly_type" in columns:
             conditions.append("anomaly_type = %s")
@@ -1772,14 +1761,6 @@ def build_hifive_test_metric_conditions(metric_key: str, q: str) -> tuple[list[s
         elif "status" in columns:
             conditions.append("status NOT IN (%s, %s)")
             params.extend(["정상", "NORMAL"])
-        else:
-            return None
-
-    elif metric_key == "alert_count":
-        if "is_anomaly" in columns:
-            conditions.append("is_anomaly = 1")
-        elif "anomaly_type" in columns:
-            conditions.append("anomaly_type IS NOT NULL")
         else:
             return None
 
@@ -1832,7 +1813,7 @@ def build_hifive_test_metric_conditions(metric_key: str, q: str) -> tuple[list[s
     else:
         return None
 
-    default_today = True
+    default_today = metric_key in {"today_traffic"}
     date_conditions, date_params = build_safe_date_condition(
         q,
         table_name,
@@ -1882,18 +1863,6 @@ def query_dashboard_db_metric(metric_key: str, q: str):
             return value, "db"
 
     # 2) 실제 Spring 백엔드 테이블 fallback
-    if metric_key == "event_received":
-        if table_exists_safe("passage_event"):
-            conditions, params = build_safe_date_condition(
-                q,
-                "passage_event",
-                ["received_at", "created_at", "event_time", "detected_time", "timestamp"],
-                default_today=True,
-            )
-            value = query_count_from_table("passage_event", conditions, params)
-            if value is not None:
-                return value, "db"
-
     if metric_key == "today_traffic":
         if table_exists_safe("passage_event"):
             conditions, params = build_safe_date_condition(
@@ -1931,7 +1900,7 @@ def query_dashboard_db_metric(metric_key: str, q: str):
             q,
             "toll_history",
             ["charged_at", "created_at", "paid_at", "settled_at", "event_time", "timestamp"],
-            default_today=True,
+            default_today=False,
         )
         append_safe_lane_site_conditions("toll_history", q, conditions, params)
 
@@ -1968,7 +1937,7 @@ def query_dashboard_db_metric(metric_key: str, q: str):
             q,
             "gps_telemetry",
             ["captured_at", "created_at", "detected_time", "event_time", "timestamp"],
-            default_today=True,
+            default_today=False,
         )
         append_safe_lane_site_conditions("gps_telemetry", q, conditions, params)
 
@@ -2009,7 +1978,7 @@ def query_dashboard_db_metric(metric_key: str, q: str):
                 q,
                 table_name,
                 ["created_at", "checked_at", "updated_at", "captured_at", "timestamp"],
-                default_today=True,
+                default_today=False,
             )
 
             if "status" in columns:
@@ -2041,19 +2010,6 @@ def value_source_text(source: str) -> str:
     if source == "dashboard_default":
         return "실제 데이터"
     return "실제 데이터"
-
-
-def dashboard_metric_label(metric_key: str, metric: dict, q: str) -> str:
-    label = metric.get("label", "")
-    date_range = parse_date_range(q)
-
-    if date_range and date_range.get("type") != "today":
-        if metric_key == "today_traffic":
-            return "통행 차량"
-        if metric_key == "today_toll_amount":
-            return "통행료"
-
-    return label
 
 
 def get_dashboard_screen_metric_count(metric_key: str, q: str) -> int | None:
@@ -2141,8 +2097,6 @@ def get_dashboard_metric_value(metric_key: str, metric: dict, state: dict, q: st
     4. 현재 화면 목록 보정값
     5. 기본 예시값: DB/API가 없을 때만 fallback
     """
-    has_date_scope = parse_date_range(q) is not None
-
     db_value, db_source = query_dashboard_db_metric(metric_key, q)
     if db_value is not None:
         return db_value, db_source
@@ -2161,11 +2115,6 @@ def get_dashboard_metric_value(metric_key: str, metric: dict, state: dict, q: st
     live_value, live_source = get_live_api_metric_value(metric)
     if live_value is not None:
         return live_value, live_source
-
-    # 날짜/기간을 지정한 질문은 현재 화면의 기본 KPI 값으로 대체하지 않는다.
-    # 해당 기간 DB 데이터가 없거나 아직 연결되지 않은 지표는 0으로 답해 현재값 오답을 막는다.
-    if has_date_scope:
-        return 0, "db"
 
     screen_value = get_dashboard_screen_metric_count(metric_key, q)
     if screen_value is not None:
@@ -2371,7 +2320,7 @@ def answer_dashboard_metric(metric_key: str, metric: dict, state: dict, q: str):
 
     rate_text = ""
     rate_key = metric.get("rate_key")
-    if rate_key and not parse_date_range(q):
+    if rate_key:
         rate_value = get_dashboard_state_value(state, [rate_key], None)
         if rate_value is not None:
             rate_text = f" 정상률은 {float(to_number(rate_value, 0)):.1f}%입니다."
@@ -2390,7 +2339,7 @@ def answer_dashboard_metric(metric_key: str, metric: dict, state: dict, q: str):
 
     scope_text = " ".join(scope_parts).strip()
     if scope_text:
-        scope_text += " "
+        scope_text += " 기준 "
 
     if intent == "detail":
         detail_answer = answer_dashboard_detail(metric_key, metric, q)
@@ -2408,11 +2357,10 @@ def answer_dashboard_metric(metric_key: str, metric: dict, state: dict, q: str):
             return ranking_answer
 
     source_text = value_source_text(source)
-    label = dashboard_metric_label(metric_key, metric, q)
 
     return make_precheck_answer(
         answer=(
-            f"{source_text} 기준 {scope_text}{label}{topic_particle(label)} "
+            f"{source_text} 기준 {scope_text}{metric['label']}{topic_particle(metric['label'])} "
             f"{format_metric_value(value, unit)}입니다.{rate_text}"
         ),
         answer_source="dashboard_dynamic_metric",
@@ -2429,8 +2377,6 @@ def answer_dashboard_metric(metric_key: str, metric: dict, state: dict, q: str):
 
 
 def answer_dashboard_summary_by_category(category: str, state: dict, q: str):
-    date_label = scope_label(q).strip() or "오늘"
-
     if category == "settlement":
         completed, completed_source = get_dashboard_metric_value("settlement_completed", DASHBOARD_METRIC_DEFS["settlement_completed"], state, q)
         waiting, waiting_source = get_dashboard_metric_value("settlement_waiting", DASHBOARD_METRIC_DEFS["settlement_waiting"], state, q)
@@ -2440,14 +2386,14 @@ def answer_dashboard_summary_by_category(category: str, state: dict, q: str):
 
         return make_precheck_answer(
             answer=(
-                f"{value_source_text(source)} 기준 {date_label} 정산 현황은 완료 {int(to_number(completed)):,}건, "
+                f"{value_source_text(source)} 기준 정산 현황은 완료 {int(to_number(completed)):,}건, "
                 f"대기 {int(to_number(waiting)):,}건, 보류 {int(to_number(hold)):,}건입니다. "
-                f"통행료는 {format_won(amount)}입니다."
+                f"오늘 통행료는 {format_won(amount)}입니다."
             ),
             answer_source="dashboard_dynamic_settlement_summary",
             request_mode="data_lookup",
             query_type="dashboard_settlement_summary",
-            filters={"topics": ["dashboard", "settlement"], "date_scope": date_label, "value_source": source},
+            filters={"topics": ["dashboard", "settlement"], "value_source": source},
         )
 
     if category == "gps":
@@ -2456,102 +2402,101 @@ def answer_dashboard_summary_by_category(category: str, state: dict, q: str):
         rate = get_dashboard_state_value(state, ["gps_normal_rate", "gpsNormalRate"], None)
         source = "db" if "db" in {normal_source, out_source} else normal_source
 
-        if rate is not None and not parse_date_range(q):
+        if rate is not None:
             rate_text = f", 정상률 {float(to_number(rate)):.1f}%"
         else:
             total = int(to_number(normal)) + int(to_number(gps_out))
-            rate_text = f", 정상률 {int(to_number(normal)) / total * 100:.1f}%" if total > 0 and not parse_date_range(q) else ""
+            rate_text = f", 정상률 {int(to_number(normal)) / total * 100:.1f}%" if total > 0 else ""
 
         return make_precheck_answer(
             answer=(
-                f"{value_source_text(source)} 기준 {date_label} GPS 현황은 정상 판정 {int(to_number(normal)):,}건{rate_text}입니다. "
+                f"{value_source_text(source)} 기준 GPS 현황은 정상 판정 {int(to_number(normal)):,}건{rate_text}입니다. "
                 f"GPS 영역 이탈은 {int(to_number(gps_out)):,}건입니다."
             ),
             answer_source="dashboard_dynamic_gps_summary",
             request_mode="data_lookup",
             query_type="dashboard_gps_summary",
-            filters={"topics": ["dashboard", "gps"], "date_scope": date_label, "value_source": source},
+            filters={"topics": ["dashboard", "gps"], "value_source": source},
         )
 
     if category == "review":
         pending, source = get_dashboard_metric_value("review_pending", DASHBOARD_METRIC_DEFS["review_pending"], state, q)
 
-        reason_answer = None if parse_date_range(q) else answer_dashboard_reason("review_pending", DASHBOARD_METRIC_DEFS["review_pending"], q)
+        reason_answer = answer_dashboard_reason("review_pending", DASHBOARD_METRIC_DEFS["review_pending"], q)
         if reason_answer and reason_answer.get("status") == "ok":
             reason_text = str(reason_answer.get("answer", "")).replace("현재 데이터 기준 ", "").replace("현재 검수 목록 기준 ", "")
             return make_precheck_answer(
-                answer=f"{value_source_text(source)} 기준 {date_label} 검수 대기는 {int(to_number(pending)):,}건입니다. {reason_text}",
+                answer=f"{value_source_text(source)} 기준 검수 대기는 {int(to_number(pending)):,}건입니다. {reason_text}",
                 answer_source="dashboard_dynamic_review_summary",
                 request_mode="data_lookup",
                 query_type="dashboard_review_summary",
-                filters={"topics": ["dashboard", "review"], "date_scope": date_label, "value_source": source},
+                filters={"topics": ["dashboard", "review"], "value_source": source},
             )
 
         return make_precheck_answer(
-            answer=f"{value_source_text(source)} 기준 {date_label} 검수 대기는 {int(to_number(pending)):,}건입니다.",
+            answer=f"{value_source_text(source)} 기준 검수 대기는 {int(to_number(pending)):,}건입니다.",
             answer_source="dashboard_dynamic_review_summary",
             request_mode="data_lookup",
             query_type="dashboard_review_summary",
-            filters={"topics": ["dashboard", "review"], "date_scope": date_label, "value_source": source},
+            filters={"topics": ["dashboard", "review"], "value_source": source},
         )
 
     if category == "traffic":
         traffic, source = get_dashboard_metric_value("today_traffic", DASHBOARD_METRIC_DEFS["today_traffic"], state, q)
         return make_precheck_answer(
-            answer=f"{value_source_text(source)} 기준 {date_label} 통행 차량은 {int(to_number(traffic)):,}대입니다.",
+            answer=f"{value_source_text(source)} 기준 오늘 통행 차량은 {int(to_number(traffic)):,}대입니다.",
             answer_source="dashboard_dynamic_traffic_summary",
             request_mode="data_lookup",
             query_type="dashboard_traffic_summary",
-            filters={"topics": ["dashboard", "traffic"], "date_scope": date_label, "value_source": source},
+            filters={"topics": ["dashboard", "traffic"], "value_source": source},
         )
 
     if category == "camera":
         delay, source = get_dashboard_metric_value("camera_delay", DASHBOARD_METRIC_DEFS["camera_delay"], state, q)
         return make_precheck_answer(
-            answer=f"{value_source_text(source)} 기준 {date_label} 카메라 지연은 {int(to_number(delay)):,}건입니다.",
+            answer=f"{value_source_text(source)} 기준 카메라 지연은 {int(to_number(delay)):,}건입니다.",
             answer_source="dashboard_dynamic_camera_summary",
             request_mode="data_lookup",
             query_type="dashboard_camera_summary",
-            filters={"topics": ["dashboard", "camera"], "date_scope": date_label, "value_source": source},
+            filters={"topics": ["dashboard", "camera"], "value_source": source},
         )
 
     if category == "equipment":
         edge, source = get_dashboard_metric_value("edge_abnormal", DASHBOARD_METRIC_DEFS["edge_abnormal"], state, q)
         edge_count = int(to_number(edge))
         if edge_count > 0:
-            answer = f"{value_source_text(source)} 기준 {date_label} 장비 이상은 {edge_count:,}건입니다. 장비 상태 화면에서 해당 항목을 우선 확인하면 됩니다."
+            answer = f"{value_source_text(source)} 기준 장비 이상은 {edge_count:,}건입니다. 장비 상태 화면에서 해당 항목을 우선 확인하면 됩니다."
         else:
-            answer = f"{value_source_text(source)} 기준 {date_label} 장비 이상은 0건입니다. 현재 장비 상태는 정상으로 보면 됩니다."
+            answer = f"{value_source_text(source)} 기준 오늘 장비 이상은 0건입니다. 현재 장비 상태는 정상으로 보면 됩니다."
 
         return make_precheck_answer(
             answer=answer,
             answer_source="dashboard_dynamic_equipment_summary",
             request_mode="data_lookup",
             query_type="dashboard_equipment_summary",
-            filters={"topics": ["dashboard", "equipment"], "date_scope": date_label, "value_source": source},
+            filters={"topics": ["dashboard", "equipment"], "value_source": source},
         )
 
     if category == "communication":
         count, source = get_dashboard_metric_value("communication_delay", DASHBOARD_METRIC_DEFS["communication_delay"], state, q)
         count_number = int(to_number(count))
         if count_number > 0:
-            answer = f"{value_source_text(source)} 기준 {date_label} 통신 지연은 {count_number:,}건입니다. LTE 백업망 전환이나 Ingress 수신 상태를 같이 확인하면 됩니다."
+            answer = f"{value_source_text(source)} 기준 통신 지연은 {count_number:,}건입니다. LTE 백업망 전환이나 Ingress 수신 상태를 같이 확인하면 됩니다."
         else:
-            answer = f"{value_source_text(source)} 기준 {date_label} 통신 지연은 0건입니다. 현재 통신 상태는 정상으로 보면 됩니다."
+            answer = f"{value_source_text(source)} 기준 통신 지연은 0건입니다. 현재 통신 상태는 정상으로 보면 됩니다."
 
         return make_precheck_answer(
             answer=answer,
             answer_source="dashboard_dynamic_communication_summary",
             request_mode="data_lookup",
             query_type="dashboard_communication_summary",
-            filters={"topics": ["dashboard", "communication"], "date_scope": date_label, "value_source": source},
+            filters={"topics": ["dashboard", "communication"], "value_source": source},
         )
 
     return None
 
 
 def answer_dashboard_overall_summary(state: dict, q: str):
-    date_label = scope_label(q).strip() or "오늘"
     traffic, traffic_source = get_dashboard_metric_value("today_traffic", DASHBOARD_METRIC_DEFS["today_traffic"], state, q)
     amount, amount_source = get_dashboard_metric_value("today_toll_amount", DASHBOARD_METRIC_DEFS["today_toll_amount"], state, q)
     gps_normal, gps_source = get_dashboard_metric_value("gps_normal", DASHBOARD_METRIC_DEFS["gps_normal"], state, q)
@@ -2560,11 +2505,11 @@ def answer_dashboard_overall_summary(state: dict, q: str):
     alerts, alert_source = get_dashboard_metric_value("alert_count", DASHBOARD_METRIC_DEFS["alert_count"], state, q)
 
     gps_rate = get_dashboard_state_value(state, ["gps_normal_rate", "gpsNormalRate"], None)
-    if gps_rate is not None and not parse_date_range(q):
+    if gps_rate is not None:
         gps_rate_text = f"({float(to_number(gps_rate)):.1f}%)"
     else:
         gps_total = int(to_number(gps_normal)) + int(to_number(gps_out))
-        gps_rate_text = f"({int(to_number(gps_normal)) / gps_total * 100:.1f}%)" if gps_total > 0 and not parse_date_range(q) else ""
+        gps_rate_text = f"({int(to_number(gps_normal)) / gps_total * 100:.1f}%)" if gps_total > 0 else ""
 
     sources = {traffic_source, amount_source, gps_source, gps_out_source, review_source, alert_source}
     if "db" in sources:
@@ -2578,8 +2523,8 @@ def answer_dashboard_overall_summary(state: dict, q: str):
 
     return make_precheck_answer(
         answer=(
-            f"{value_source_text(source)} 기준 회원 대시보드 {date_label} 요약입니다. "
-            f"통행은 {int(to_number(traffic)):,}대, 통행료는 {format_won(amount)}, "
+            f"{value_source_text(source)} 기준 회원 대시보드 현재 요약입니다. "
+            f"오늘 통행은 {int(to_number(traffic)):,}대, 오늘 통행료는 {format_won(amount)}, "
             f"GPS 정상 판정은 {int(to_number(gps_normal)):,}건{gps_rate_text}, "
             f"GPS 영역 이탈은 {int(to_number(gps_out)):,}건입니다. "
             f"검수 대기는 {int(to_number(review)):,}건, 현장 알림은 {int(to_number(alerts)):,}건입니다."
@@ -2587,7 +2532,7 @@ def answer_dashboard_overall_summary(state: dict, q: str):
         answer_source="dashboard_dynamic_overall_summary",
         request_mode="data_lookup",
         query_type="dashboard_overall_summary",
-        filters={"topics": ["dashboard"], "date_scope": date_label, "value_source": source},
+        filters={"topics": ["dashboard"], "value_source": source},
     )
 
 
@@ -2800,19 +2745,14 @@ def get_dashboard_data_answer(question: str, dashboard_state: dict | None = None
     if dashboard_has_help_intent(q) and not dashboard_has_data_intent(q):
         return None
 
-    state = merged_dashboard_state(dashboard_state)
-    intent = detect_dashboard_intent(q)
-
     # 화면에 이미 고정 노출되는 이벤트 수신 KPI는 외부 대시보드 API를 기다리지 않는다.
     # 8001 실시간 API가 꺼져 있으면 프론트 10초 타임아웃을 넘길 수 있어 즉시 응답한다.
     if metric_key == "event_received":
-        value, source = get_dashboard_metric_value("event_received", DASHBOARD_METRIC_DEFS["event_received"], state, q)
-        date_label = scope_label(q).strip() or "오늘"
-
+        value = DASHBOARD_DEFAULT_STATE["event_received"]
         if has_any(q, ["어때", "어떠", "정상", "상태", "괜찮", "잘돼", "잘되"]):
-            answer = f"이벤트 수신은 정상입니다. {value_source_text(source)} 기준 {date_label} 누적 이벤트 수신은 {int(to_number(value)):,}건입니다."
+            answer = f"이벤트 수신은 정상입니다. 회원 대시보드 기준 오늘 누적 이벤트 수신은 {int(value):,}건입니다."
         else:
-            answer = f"{value_source_text(source)} 기준 {date_label} 이벤트 수신은 {int(to_number(value)):,}건입니다."
+            answer = f"회원 대시보드 기준 이벤트 수신은 {int(value):,}건입니다."
 
         return make_precheck_answer(
             answer=answer,
@@ -2821,12 +2761,15 @@ def get_dashboard_data_answer(question: str, dashboard_state: dict | None = None
             query_type="dashboard_event_received",
             filters={
                 "metric": "event_received",
-                "date_scope": date_label,
+                "date_scope": "dashboard_current",
                 "lane_no": get_lane_no_from_question(q),
                 "site_id": None,
-                "value_source": source,
+                "value_source": "dashboard_default",
             },
         )
+
+    state = merged_dashboard_state(dashboard_state)
+    intent = detect_dashboard_intent(q)
 
     # 특정 차량번호 단건 조회는 회원 대시보드 챗봇 범위에서 제외한다.
     # 이 챗봇은 차량 단위 추적이 아니라 대시보드 운영 지표 집계 중심으로 답변한다.
@@ -3828,8 +3771,8 @@ def format_source_compare_answer(gps_count: int, plate_count: int, q: str) -> st
 def real_limited_answer(reason: str):
     if reason == "passage_payload_only":
         answer = (
-            "현재 대시보드에서는 통행, 이벤트 수신, GPS, 정산, 검수 대기, CCTV/카메라, 장비/통신 상태를 확인할 수 있습니다. "
-            "다만 카메라 지연이나 검수 사유별 상세 건수는 아직 별도 집계 데이터로 연결되어 있지 않아 정확한 숫자로 답하기 어렵습니다."
+            "현재 대시보드에서 바로 확인할 수 있는 집계는 GPS, 정산, 원본 이벤트 중심입니다. "
+            "카메라 지연이나 검수 사유별 건수는 아직 별도 집계 화면으로 연결되어 있지 않아 정확한 숫자로 답하기 어렵습니다."
         )
     elif reason == "device_status_not_persisted":
         answer = (
@@ -5028,7 +4971,7 @@ def build_simple_route(question: str) -> dict:
         "query_type": "unknown",
         "filters": filters,
         "status": "missing_intent",
-        "message": "어떤 항목을 확인할지 조금만 더 구체적으로 말씀해 주세요. 예를 들면 오늘 통행 수, 이벤트 수신, GPS 수신 상태, GPS 이탈, 정산 대기/보류/금액, 검수 대기, CCTV/카메라, 통신 상태, 장비 상태, 차선별/지점별 현황처럼 물어볼 수 있습니다.",
+        "message": "확인할 업무 목적이 필요합니다. 정산 보류, GPS 이탈, 카메라 지연, 장비 상태 중 어떤 항목을 확인할까요?",
         "confidence": 0.5
     }
 
@@ -5058,32 +5001,6 @@ def fast_precheck(question: str, dashboard_state: dict | None = None):
 
         if real_backend_answer:
             return real_backend_answer
-
-    # 조건만 있고 최종 확인 항목이 없는 질문은 전체 통행/GPS 요약으로 넘기지 않는다.
-    # 예: "2차선 알려줘", "GPS 기반 알려줘"
-    lane_only_match = re.fullmatch(r"([123])차[선로](알려줘|보여줘|확인해줘|조회해줘)?", q)
-
-    if lane_only_match:
-        lane_no = int(lane_only_match.group(1))
-
-        return make_precheck_answer(
-            answer=f"{lane_no}차선 기준으로 어떤 항목을 볼지 말씀해 주세요. 통행 수, GPS 수신/이탈, 정산 대기/보류, 검수 대기, 카메라/CCTV, 장비/통신 상태를 확인할 수 있습니다.",
-            answer_source="fast_precheck_missing_lane",
-            request_mode="missing_intent",
-            status="missing_intent",
-            query_type="unknown",
-            filters={"lane_no": lane_no}
-        )
-
-    if q in {"gps기반알려줘", "gps기준알려줘", "gps알려줘", "gps로알려줘"}:
-        return make_precheck_answer(
-            answer="GPS에서 어떤 항목을 볼지 말씀해 주세요. GPS 수신 상태, 전체 수신 건수, 정상/NO_FIX/낮은 정확도, 구역 밖 GPS, 차선별 GPS 이상, 정산 보류와의 연결 여부처럼 물어볼 수 있습니다.",
-            answer_source="fast_precheck_missing_gps",
-            request_mode="missing_intent",
-            status="missing_intent",
-            query_type="unknown",
-            filters={"topics": ["gps"], "cause": "gps"}
-        )
 
     # 2. 회원 대시보드 데이터 질문 동적 처리
     #    고정 답변보다 먼저 실행되어야 "검수 대기 몇 건?",
@@ -5169,7 +5086,7 @@ def fast_precheck(question: str, dashboard_state: dict | None = None):
 
     if any(word in q for word in out_words) and not any(word in q for word in business_words):
         return make_precheck_answer(
-            answer="이 챗봇은 통행, 이벤트 수신, 정산, 검수, GPS, CCTV/카메라, 장비, 통신, 차선/지점 현황 확인을 지원합니다. 해당 업무와 관련된 질문으로 다시 입력해주세요.",
+            answer="이 챗봇은 회원사의 정산, 보류, 검수, GPS, 카메라, 장비, 통신 현황 확인을 지원합니다. 해당 업무와 관련된 질문으로 다시 입력해주세요.",
             answer_source="fast_precheck_out_of_scope",
             request_mode="out_of_scope",
             status="out_of_scope",
@@ -5195,7 +5112,7 @@ def fast_precheck(question: str, dashboard_state: dict | None = None):
 
     if has_lane_action or has_settlement_speed_action:
         return make_precheck_answer(
-            answer="차선 선택이나 운영 판단을 직접 추천하지는 않습니다. 대신 오늘 통행, 차선별 GPS 이상, 정산 대기/보류, 검수 대기, 카메라/CCTV, 장비/통신 상태를 비교해 판단에 필요한 현황을 보여드릴 수 있습니다.",
+            answer="차선 선택이나 운영 판단을 직접 추천하지는 않습니다. 대신 차선별 정산 보류 현황, GPS 이탈 현황, 카메라 지연 현황을 조회해 비교할 수 있습니다.",
             answer_source="fast_precheck_action",
             request_mode="action_recommendation",
             status="unsupported_action",
@@ -5222,7 +5139,7 @@ def fast_precheck(question: str, dashboard_state: dict | None = None):
         lane_no = int(lane_only_match.group(1))
 
         return make_precheck_answer(
-            answer=f"{lane_no}차선 기준으로 어떤 항목을 볼지 말씀해 주세요. 통행 수, GPS 수신/이탈, 정산 대기/보류, 검수 대기, 카메라/CCTV, 장비/통신 상태를 확인할 수 있습니다.",
+            answer=f"{lane_no}차선 기준으로 어떤 정보를 확인할까요? 정산 보류 현황, GPS 이탈, 카메라 지연, 장비 상태 중에서 선택해 주세요.",
             answer_source="fast_precheck_missing_lane",
             request_mode="missing_intent",
             status="missing_intent",
@@ -5232,7 +5149,7 @@ def fast_precheck(question: str, dashboard_state: dict | None = None):
 
     if q in {"gps기반알려줘", "gps기준알려줘", "gps알려줘", "gps로알려줘"}:
         return make_precheck_answer(
-            answer="GPS에서 어떤 항목을 볼지 말씀해 주세요. GPS 수신 상태, 전체 수신 건수, 정상/NO_FIX/낮은 정확도, 구역 밖 GPS, 차선별 GPS 이상, 정산 보류와의 연결 여부처럼 물어볼 수 있습니다.",
+            answer="GPS 기준으로 어떤 정보를 확인할까요? GPS 이탈 대응 방법인지, GPS 원인 정산 보류 현황인지 선택해 주세요.",
             answer_source="fast_precheck_missing_gps",
             request_mode="missing_intent",
             status="missing_intent",
@@ -5242,7 +5159,7 @@ def fast_precheck(question: str, dashboard_state: dict | None = None):
 
     if q in {"문제있는거알려줘", "문제알려줘", "문제있는거보여줘", "문제있는것알려줘"}:
         return make_precheck_answer(
-            answer="어떤 항목을 확인할지 조금만 더 구체적으로 말씀해 주세요. 예를 들면 오늘 통행 수, 이벤트 수신, GPS 수신 상태, GPS 이탈, 정산 대기/보류/금액, 검수 대기, CCTV/카메라, 통신 상태, 장비 상태, 차선별/지점별 현황처럼 물어볼 수 있습니다.",
+            answer="확인할 업무 목적이 필요합니다. 정산 보류, GPS 이탈, 카메라 지연, 장비 상태 중 어떤 항목을 확인할까요?",
             answer_source="fast_precheck_missing_problem",
             request_mode="missing_intent",
             status="missing_intent",
@@ -5596,7 +5513,6 @@ def chat():
         # 3. 검색 전 차단/되묻기/부분지원은 Gemma 호출 없이 반환
         if status in BLOCKED_STATUSES:
             answer = make_router_status_answer(question, route_detail)
-            answer = public_answer_text(answer)
 
             response_data = {
                 "answer": answer,
@@ -5637,7 +5553,6 @@ def chat():
                 filters=filters,
                 results=[]
             )
-            answer = public_answer_text(answer)
 
             response_data = {
                 "answer": answer,
@@ -5690,8 +5605,6 @@ def chat():
                     results=results
                 )
                 answer_source = "safe_fallback_timeout"
-
-        answer = public_answer_text(answer)
 
         sources = []
 
